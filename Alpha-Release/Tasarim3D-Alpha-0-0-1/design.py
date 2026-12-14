@@ -1,9 +1,11 @@
-# 3D Tasarım - çalıştır: python tasarim.py
+# 3D Design - run: python design.py
 import ctypes as C, json, math, os, re, shutil, struct, sys, time
 import numpy as np
-import motor
-from motor import gl, Tampon
-from modeller import *
+import importlib
+motor = importlib.import_module("motor-english")
+modeller = importlib.import_module("modeller-english")
+gl, Tampon = motor.gl, motor.Tampon
+globals().update({k: v for k, v in vars(modeller).items() if not k.startswith("_")})
 
 VS = """attribute vec3 p,n,c; uniform mat4 vp,model,isik; varying vec3 N,Cc,W; varying vec4 S;
 void main(){vec4 w=model*vec4(p,1.0); W=w.xyz; N=mat3(model)*n; Cc=c; S=isik*w; gl_Position=vp*w;}"""
@@ -56,13 +58,13 @@ def kaydet_penceresi(ad):
         kok = tkinter.Tk()
         kok.withdraw(); kok.attributes("-topmost", True); kok.update()
         try:
-            yol = tkinter.filedialog.asksaveasfilename(parent=kok, title="Nereye indireyim?", initialdir=klasor,
-                initialfile=ad, defaultextension=".stl", filetypes=[("STL - 3D yazıcı", "*.stl"), ("GLB - renkli model", "*.glb")])
+            yol = tkinter.filedialog.asksaveasfilename(parent=kok, title='Where should I save it?', initialdir=klasor,
+                initialfile=ad, defaultextension=".stl", filetypes=[('STL - 3D printer', "*.stl"), ('GLB - color model', "*.glb")])
         finally:
             kok.destroy()
         return yol or None
     except Exception as hata:
-        print("tkinter penceresi açılamadı:", hata)
+        print('Could not open the tkinter dialog:', hata)
     if sys.platform == "win32":
         try:
             import base64, subprocess
@@ -76,7 +78,7 @@ def kaydet_penceresi(ad):
             if s.returncode == 0:
                 return s.stdout.decode("utf-8", "ignore").strip().lstrip("﻿") or None
         except Exception as hata:
-            print("PowerShell penceresi açılamadı:", hata)
+            print('Could not open the PowerShell dialog:', hata)
     yol, n = os.path.join(klasor, ad + ".stl"), 2
     while os.path.exists(yol):
         yol, n = os.path.join(klasor, "%s_%d.stl" % (ad, n)), n + 1
@@ -211,18 +213,18 @@ class Ev:
         self.bas = (-self.CW / 2, self.D + self.KD / 2)
 
     def tur(self, i):
-        if i < self.salon: return "Salon"
-        if i == self.salon: return "Mutfak"
-        if i == self.salon + 1: return "Banyo/WC"
-        if i < self.toplam: return "Oda %d" % (i - self.salon - 1)
-        return "Depo"
+        if i < self.salon: return 'Living Room'
+        if i == self.salon: return 'Kitchen'
+        if i == self.salon + 1: return 'Bathroom'
+        if i < self.toplam: return 'Room %d' % (i - self.salon - 1)
+        return 'Storage'
 
     def nerede(self, x, z):
-        if x < 0: return "Koridor"
+        if x < 0: return 'Hallway'
         c, s = int(x // self.OW), int(z // self.ST)
-        if not (0 <= c < self.C and 0 <= s < self.S): return "Koridor"
+        if not (0 <= c < self.C and 0 <= s < self.S): return 'Hallway'
         zz = z - s * self.ST
-        if self.D <= zz <= self.D + self.KD: return "Koridor"
+        if self.D <= zz <= self.D + self.KD: return 'Hallway'
         return self.tur(s * 2 * self.C + (zz > self.D) * self.C + c)
 
     def aralik(self, x, z, rx, rz):
@@ -244,8 +246,8 @@ class Ev:
                 for r in (0, 1):
                     za = z + r * (D + KD)
                     ad = self.tur(s * 2 * self.C + r * self.C + c)
-                    islak = ad in ("Mutfak", "Banyo/WC")
-                    zemin.append((x, za, x + W, za + D, "#d8dde0" if islak else "#a9adb3" if ad == "Depo" else "#c99a66", 2 if islak else 1))
+                    islak = ad in ('Kitchen', 'Bathroom')
+                    zemin.append((x, za, x + W, za + D, "#d8dde0" if islak else "#a9adb3" if ad == 'Storage' else "#c99a66", 2 if islak else 1))
                     d(x, za, x, za + D)
                     if c == self.C - 1: d(x + W, za, x + W, za + D)
                     if r == 0: d(x, za, x + W, za)
@@ -272,7 +274,7 @@ class Ev:
 
 class Uygulama:
     def __init__(self):
-        self.win = motor.pencere_ac("3D Tasarım", 1280, 780)
+        self.win = motor.pencere_ac('3D Design', 1280, 780)
         self.pr = motor.program(VS, FS, ["p", "n", "c"]); self.pr2 = motor.program(VS2, FS2, ["p", "t"])
         self.u = {k: gl.GetUniformLocation(self.pr, k.encode()) for k in ("vp", "model", "isik", "golge", "goz", "ton", "desen", "golgeli")}
         self.u2 = {k: gl.GetUniformLocation(self.pr2, k.encode()) for k in ("ekran", "r", "r2", "d", "tur", "olcu")}
@@ -295,7 +297,7 @@ class Uygulama:
         self.gez, self.katalog, self.boya_modu, self.hayalet, self.rot = False, True, False, None, 0
         self.arac, self.renk, self.surukle, self.gecmis = "parca", PALET[0], None, []
         self.px_boy, self.ziplama, self.zip_hiz = 24, 0., 0.
-        self.kategori, self.bolge, self.kapi_acik, self.kapilar = "Salon", None, {}, []
+        self.kategori, self.bolge, self.kapi_acik, self.kapilar = 'Living Room', None, {}, []
         self.acik_kapilar = set()
         self.yon, self.egim, self.uzak, self.hedef = .0, 1.0, 14., np.zeros(3)
         self.px, self.pz, self.yaw, self.pitch = 0., 0., 0., 0.
@@ -310,7 +312,7 @@ class Uygulama:
         self.hedef = np.array([(ic - ev.CW) / 2, 0, min(ev.z1, 24) / 2])
         self.uzak = min(60., max(ic + ev.CW, min(ev.z1, 24)) * 1.15)
         self.px, self.pz = ev.bas; self.yaw = math.pi / 2
-        self.bildir("Soldan eşya seç, yere tıkla. WASD: haritada gez · GEZ (V): içine gir", 8)
+        self.bildir('Pick an item on the left, click the floor. WASD: move the map · WALK (V): go inside', 8)
 
     def bolge_guncelle(self):
         """Kameranın çevresindeki duvar, zemin ve kapıları hazırlar."""
@@ -377,7 +379,7 @@ class Uygulama:
         self.hedef = (e.alt + e.ust) / 2
         self.uzak, self.egim, self.yon = self.boyut * 2.3, .45, .6
         self.ekran_olcek_mm = 100
-        self.bildir("Renk seç ve eşyaya tıkla. Çevirmek için boş yerden sürükle (veya sağ tuş).", 7)
+        self.bildir('Pick a color and click the object. Drag empty space (or right-drag) to rotate.', 7)
 
     # ---------- yerleştirme
     def gecerli(self, e):
@@ -470,7 +472,7 @@ class Uygulama:
         h = self.hayalet
         if not h: return
         if not self.gecerli(h):
-            self.bildir("Buraya sığmıyor (duvar, kapı önü ya da başka eşya var)", 2); return
+            self.bildir("It doesn't fit here (wall, doorway or another item)", 2); return
         if self.tasinan:
             e = self.tasinan; e.x, e.z, e.rot = h.x, h.z, h.rot; self.tasinan = None
         else:
@@ -496,7 +498,7 @@ class Uygulama:
         if e and not self.tasinan and self.aktif < 0:
             eski = (e.x, e.z, e.rot); e.rot = (e.rot + 1) % 4
             self.yerlestir_konum(e, e.x, e.z)
-            if not self.gecerli(e): e.x, e.z, e.rot = eski; self.bildir("Döndürünce sığmıyor", 2)
+            if not self.gecerli(e): e.x, e.z, e.rot = eski; self.bildir("It doesn't fit when rotated", 2)
 
     def slot_sec(self, i):
         if self.tasinan: return
@@ -605,8 +607,8 @@ class Uygulama:
 
     def indir(self, cati=False):
         if self.mod == "ev" and self.ev.toplam > 3000:
-            self.ekran = "oyun"; self.bildir("Bu ev indirilemeyecek kadar büyük (en fazla 3000 oda)"); return
-        ad = "Evim" if self.mod == "ev" else self.esyalar[0].ad.replace(" ", "_")
+            self.ekran = "oyun"; self.bildir('This house is too big to download (3000 rooms max)'); return
+        ad = 'MyHouse' if self.mod == "ev" else self.esyalar[0].ad.replace(" ", "_")
         self.ekran = "oyun"
         try:
             yol = kaydet_penceresi(ad)
@@ -616,10 +618,10 @@ class Uygulama:
             ek = ""
             if od and os.path.normcase(os.path.abspath(od)) != os.path.normcase(os.path.dirname(os.path.abspath(yollar[0]))):
                 for y in yollar: shutil.copy2(y, od)
-                ek = " + OneDrive kopyası"
-            self.bildir("Kaydedildi: " + yollar[0] + " (renkli .glb de yanında)" + ek, 9)
+                ek = ' + OneDrive copy'
+            self.bildir('Saved: ' + yollar[0] + ' (color .glb next to it)' + ek, 9)
         except Exception as h:
-            self.bildir("Kaydedilemedi: %s" % h, 9)
+            self.bildir('Could not save: %s' % h, 9)
 
     def indir_tikla(self):
         if self.mod == "ev":
@@ -630,7 +632,7 @@ class Uygulama:
     def boyut_degistir(self):
         self.ekran_olcek_mm = {60: 100, 100: 150, 150: 60}[self.ekran_olcek_mm]
         boy = (self.esyalar[0].ust - self.esyalar[0].alt) * self.birim_mm * self.ekran_olcek_mm / 100
-        self.bildir("Baskı boyutu: %.0f x %.0f x %.0f mm" % (boy[0], boy[2], boy[1]))
+        self.bildir('Print size: %.0f x %.0f x %.0f mm' % (boy[0], boy[2], boy[1]))
 
     # ---------- çizim: 3D
     def golge_hazirla(self):
@@ -731,37 +733,37 @@ class Uygulama:
         self.dugmeler, self.panel_alan = [], []
         s, W, H = self.s, self.W, self.Hh
         if self.ekran == "menu":
-            self.yaz("Ne modelleyeceksin?", W/2, H*.24, 46, orta=True, kalin=True)
-            for k, (b1, b2, is_) in enumerate((("3D Yazıcı için Eşya", "Boya, desen yap, STL indir", lambda: setattr(self, "ekran", "liste")),
-                                              ("Ev Tasarımı", "Evini kur, döşe, içinde gez", self.ev_sor))):
+            self.yaz('What do you want to model?', W/2, H*.24, 46, orta=True, kalin=True)
+            for k, (b1, b2, is_) in enumerate((('Object for 3D Printing', 'Paint, add patterns, download STL', lambda: setattr(self, "ekran", "liste")),
+                                              ('House Design', 'Build, furnish and walk through it', self.ev_sor))):
                 x, y, w, h = W/2 + (-340 + k * 360) * s, H * .4, 320 * s, 190 * s
                 self.dugme(x, y, w, h, "", is_)
                 self.yaz(b1, x + w/2, y + h*.4, 26, orta=True, kalin=True); self.yaz(b2, x + w/2, y + h*.65, 16, "#c8d4ee", orta=True)
         elif self.ekran == "evsor":
-            self.yaz("Nasıl bir ev istiyorsun?", W/2, H*.2, 40, orta=True, kalin=True)
-            self.yaz("Oda x salon yaz (örnek 4x1 ya da 1000x1000). Sınır yok.", W/2, H*.29, 18, "#c8d4ee", orta=True)
+            self.yaz('What kind of house do you want?', W/2, H*.2, 40, orta=True, kalin=True)
+            self.yaz('Type rooms x living rooms (e.g. 4x1 or 1000x1000). No limit.', W/2, H*.29, 18, "#c8d4ee", orta=True)
             self.kare(W/2 - 170*s, H*.35, 340*s, 56*s, "#ffffff")
             self.yaz(self.girdi + "|", W/2, H*.35 + 28*s, 28, "#111111", orta=True)
             for k, t in enumerate(("2x1", "4x1", "10x2", "100x10")):
                 self.dugme(W/2 + (-226 + k*115)*s, H*.47, 105*s, 48*s, t, lambda t=t: self.evi_yap(t), boy=20)
-            self.dugme(W/2 - 110*s, H*.59, 220*s, 56*s, "Evi Kur", lambda: self.evi_yap(self.girdi), True, 22, kalin=True)
-            self.dugme(W/2 - 60*s, H*.70, 120*s, 40*s, "Geri", self.ana_menu)
+            self.dugme(W/2 - 110*s, H*.59, 220*s, 56*s, 'Build House', lambda: self.evi_yap(self.girdi), True, 22, kalin=True)
+            self.dugme(W/2 - 60*s, H*.70, 120*s, 40*s, 'Back', self.ana_menu)
         elif self.ekran == "liste":
-            self.yaz("Hangi şeyi seçeceksin?", W/2, 50*s, 34, orta=True, kalin=True)
+            self.yaz('Which object do you want?', W/2, 50*s, 34, orta=True, kalin=True)
             sekmeler = ["Normal"] + list(KATEGORI)
             for k, ad in enumerate(sekmeler):
                 self.dugme(W/2 + (k - len(sekmeler)/2)*150*s + 5*s, 100*s, 140*s, 40*s, ad, lambda ad=ad: setattr(self, "sekme", ad), self.sekme == ad)
             kaynak = NORMAL if self.sekme == "Normal" else EV
             for k, ad in enumerate(NORMAL if self.sekme == "Normal" else KATEGORI[self.sekme]):
                 self.dugme(W/2 + (k % 5 - 2.5)*190*s + 5*s, (170 + (k // 5)*60)*s, 180*s, 50*s, ad, lambda ad=ad, kaynak=kaynak: self.esya_sec(ad, kaynak))
-            self.dugme(W/2 - 60*s, H - 60*s, 120*s, 40*s, "Geri", self.ana_menu)
+            self.dugme(W/2 - 60*s, H - 60*s, 120*s, 40*s, 'Back', self.ana_menu)
         elif self.ekran == "cati":
             self.panel(W/2 - 300*s, H/2 - 170*s, 600*s, 340*s)
-            self.yaz("Çatı olsun mu?", W/2, H/2 - 125*s, 32, orta=True, kalin=True)
-            self.dugme(W/2 - 260*s, H/2 - 80*s, 520*s, 70*s, "Çatısız (Önerilen, varsayılan)", lambda: self.indir(False), True, 22, kalin=True)
-            self.dugme(W/2 - 260*s, H/2 + 5*s, 520*s, 70*s, "Çatılı (Önerilmez! Evin içi gözükmez)", lambda: self.indir(True), boy=20)
-            self.yaz("Enter = Çatısız", W/2, H/2 + 100*s, 14, "#c8d4ee", orta=True)
-            self.dugme(W/2 - 60*s, H/2 + 120*s, 120*s, 36*s, "Vazgeç", lambda: setattr(self, "ekran", "oyun"))
+            self.yaz('Add a roof?', W/2, H/2 - 125*s, 32, orta=True, kalin=True)
+            self.dugme(W/2 - 260*s, H/2 - 80*s, 520*s, 70*s, 'No roof (Recommended, default)', lambda: self.indir(False), True, 22, kalin=True)
+            self.dugme(W/2 - 260*s, H/2 + 5*s, 520*s, 70*s, 'With roof (Not recommended! Hides the inside)', lambda: self.indir(True), boy=20)
+            self.yaz('Enter = No roof', W/2, H/2 + 100*s, 14, "#c8d4ee", orta=True)
+            self.dugme(W/2 - 60*s, H/2 + 120*s, 120*s, 36*s, 'Cancel', lambda: setattr(self, "ekran", "oyun"))
         else:
             self.arayuz_oyun()
         if time.time() < self.mesaj_t:
@@ -774,9 +776,9 @@ class Uygulama:
         self.panel(x, y, 236*s, 384*s)
         for k, c in enumerate(PALET):
             self.dugme(x + (12 + (k % 6)*36)*s, y + (12 + (k // 6)*36)*s, 30*s, 30*s, "", lambda c=c: setattr(self, "renk", c), self.renk == c, r=c)
-        for k, (a, ad) in enumerate((("parca", "Parça boya"), ("hepsi", "Hepsini boya"), ("firca", "Fırça"), ("sprey", "Sprey"), ("dama", "Dama"), ("serit", "Şerit"), ("nokta", "Puantiye"))):
+        for k, (a, ad) in enumerate((("parca", 'Paint part'), ("hepsi", 'Paint all'), ("firca", 'Brush'), ("sprey", 'Spray'), ("dama", 'Checkers'), ("serit", 'Stripes'), ("nokta", 'Polka dots'))):
             self.dugme(x + (10 + (k % 2)*111)*s, y + (120 + (k // 2)*40)*s, 105*s, 34*s, ad, lambda a=a: setattr(self, "arac", a), self.arac == a, 14)
-        self.yaz("Fırça / sprey boyutu: %d px" % self.px_boy, x + 12*s, y + 282*s, 14)
+        self.yaz('Brush / spray size: %d px' % self.px_boy, x + 12*s, y + 282*s, 14)
         self.kaydirici = (x + 16*s, 204*s)
         self.kare(x + 16*s, y + 312*s, 204*s, 8*s, "#46608f", 1, 4)
         kx = x + 16*s + (self.px_boy - 4) / 116 * 204*s
@@ -784,7 +786,7 @@ class Uygulama:
         def tut():
             self.surukle = ["px", None]; self.px_ayarla()
         self.dugmeler.append((x + 6*s, y + 300*s, 224*s, 30*s, tut))
-        self.dugme(x + 10*s, y + 340*s, 216*s, 34*s, "Geri al (Ctrl+Z)", self.geri_al, boy=14)
+        self.dugme(x + 10*s, y + 340*s, 216*s, 34*s, 'Undo (Ctrl+Z)', self.geri_al, boy=14)
 
     def px_ayarla(self):
         x, w = self.kaydirici
@@ -793,22 +795,22 @@ class Uygulama:
     def arayuz_oyun(self):
         s, W, H = self.s, self.W, self.Hh
         self.panel(10*s, 10*s, W - 20*s, 56*s)
-        self.dugme(18*s, 18*s, 90*s, 40*s, "Menü", self.ana_menu)
-        self.yaz("Ev Tasarımı" if self.mod == "ev" else self.esyalar[0].ad, 122*s, 24*s, 20, kalin=True)
+        self.dugme(18*s, 18*s, 90*s, 40*s, 'Menu', self.ana_menu)
+        self.yaz('House Design' if self.mod == "ev" else self.esyalar[0].ad, 122*s, 24*s, 20, kalin=True)
         if self.mod == "esya":
             self.dugme(W - 180*s, 18*s, 160*s, 40*s, "DOWNLOAD", self.indir_tikla, True, kalin=True)
-            self.dugme(W - 500*s, 18*s, 150*s, 40*s, "Boyut: %s" % {60: "Küçük", 100: "Normal", 150: "Büyük"}[self.ekran_olcek_mm], self.boyut_degistir)
-            self.dugme(W - 340*s, 18*s, 150*s, 40*s, "Eşya Seç", lambda: setattr(self, "ekran", "liste"))
+            self.dugme(W - 500*s, 18*s, 150*s, 40*s, 'Size: %s' % {60: 'Small', 100: "Normal", 150: 'Large'}[self.ekran_olcek_mm], self.boyut_degistir)
+            self.dugme(W - 340*s, 18*s, 150*s, 40*s, 'Pick Object', lambda: setattr(self, "ekran", "liste"))
             self.palet(W - 246*s, H - 310*s)
             if self.arac in ("firca", "sprey") and not self.ustunde_panel():
                 r = self.px_boy * s
                 self.kare(self.mx - r, self.my - r, 2*r, 2*r, self.renk, .28, 999)
             return
         self.dugme(W - 660*s, 18*s, 140*s, 40*s, "DOWNLOAD", self.indir_tikla, kalin=True)
-        self.dugme(W - 150*s, 18*s, 130*s, 40*s, "ÇIK (V)" if self.gez else "GEZ (V)", self.gez_degistir, True, 18, kalin=True)
-        self.dugme(W - 260*s, 18*s, 100*s, 40*s, "Sil (Del)", self.sil)
-        self.dugme(W - 390*s, 18*s, 120*s, 40*s, "Döndür (R)", self.dondur)
-        self.dugme(W - 510*s, 18*s, 110*s, 40*s, "Boya (B)", lambda: setattr(self, "boya_modu", not self.boya_modu) or setattr(self, "aktif", -1), self.boya_modu)
+        self.dugme(W - 150*s, 18*s, 130*s, 40*s, 'EXIT (V)' if self.gez else 'WALK (V)', self.gez_degistir, True, 18, kalin=True)
+        self.dugme(W - 260*s, 18*s, 100*s, 40*s, 'Delete (Del)', self.sil)
+        self.dugme(W - 390*s, 18*s, 120*s, 40*s, 'Rotate (R)', self.dondur)
+        self.dugme(W - 510*s, 18*s, 110*s, 40*s, 'Paint (B)', lambda: setattr(self, "boya_modu", not self.boya_modu) or setattr(self, "aktif", -1), self.boya_modu)
         oda = self.ev.nerede(self.px, self.pz) if self.gez else None
         if self.katalog:
             adlar = KATEGORI[self.kategori]
@@ -820,7 +822,7 @@ class Uygulama:
             for k, ad in enumerate(adlar):
                 self.dugme(18*s + (k % 2)*138*s, 184*s + (k // 2)*yuk, 134*s, yuk - 4*s, ad, lambda ad=ad: self.katalogdan(ad), boy=13)
         if self.gez:
-            self.yaz("Buradasın: " + oda, W/2, 140*s, 18, "#ffffff", orta=True, kalin=True)
+            self.yaz('You are in: ' + oda, W/2, 140*s, 18, "#ffffff", orta=True, kalin=True)
         else:
             self.etiketler()
         bw = 82*s; x0 = W/2 - bw*4.5
@@ -835,10 +837,10 @@ class Uygulama:
             self.kare(W/2 - 4*s, H/2 - 4*s, 8*s, 8*s, "#ffffff", .9, 4)
             k = self.bakilan_kapi()
             if k:
-                yazi = "Kapıyı %s  [E]" % ("Kapa" if k in self.acik_kapilar else "Aç")
+                yazi = '%s door  [E]' % ('Close' if k in self.acik_kapilar else 'Open')
                 self.kare(W/2 - 110*s, H/2 + 30*s, 220*s, 44*s, "#000000", .72, 22)
                 self.yaz(yazi, W/2, H/2 + 52*s, 21, orta=True, kalin=True)
-            ipucu = "WASD yürü · Space zıpla · Sol tık koy · Sağ tık sil · E kapı/taşı · R döndür · 1-9 / tekerlek eşya · Tab liste · V çık"
+            ipucu = 'WASD walk · Space jump · Left click place · Right click delete · E door/move · R rotate · 1-9 / wheel item · Tab list · V exit'
             w = motor.yazi_dokusu(ipucu, max(8, int(14*s)), False)[1]
             self.kare(W/2 - w/2 - 12, H - 120*s, w + 24, 28*s, "#000000", .55, 14); self.yaz(ipucu, W/2, H - 106*s, 14, orta=True)
 
@@ -863,7 +865,7 @@ class Uygulama:
     def evi_yap(self, t):
         m = re.match(r"^\s*(\d+)\s*[xX+*×]\s*(\d+)\s*$", t)
         if m and int(m[1]) >= 1 and int(m[2]) >= 1: self.ev_kur(int(m[1]), int(m[2]))
-        else: self.bildir("Örnek: 2x1, 4x1, 1000x1000")
+        else: self.bildir('Example: 2x1, 4x1, 1000x1000')
 
     def kare_ciz(self):
         self.boyutlar()
@@ -920,7 +922,7 @@ class Uygulama:
         if self.hayalet and self.gecerli(self.hayalet): self.koy()
         else:
             self.tasinan = None; self.esyalar.append(e); self.secili = e; self.hayalet = None
-            self.bildir("Oraya sığmıyor, eski yerine döndü", 2)
+            self.bildir("It doesn't fit there, moved back", 2)
 
     def fare_oynat(self, dx, dy):
         if self.gez and self.kilit:
@@ -968,7 +970,7 @@ class Uygulama:
         elif sc == 43 and self.gez:
             self.katalog = not self.katalog; self.fare_kilit(not self.katalog)
             oda = self.ev.nerede(self.px, self.pz)
-            if self.katalog: self.kategori = "Yatak Odası" if oda.startswith("Oda") else oda if oda in KATEGORI else "Diğer" if oda != "Salon" else "Salon"
+            if self.katalog: self.kategori = 'Bedroom' if oda.startswith('Room') else oda if oda in KATEGORI else 'Other' if oda != 'Living Room' else 'Living Room'
         elif sc == 8 and self.gez:
             k = self.bakilan_kapi()
             if k: self.kapi_degistir(k)
@@ -1000,7 +1002,7 @@ class Uygulama:
             a, b = self.kapi_kutusu(*k)
             r = .22   # eşiğin üstündeyken kapanmasın
             if kesisir(np.array([self.px - r, 0, self.pz - r]), np.array([self.px + r, 1.7, self.pz + r]), a, b):
-                self.bildir("Kapının önünden biraz çekil", 2); return
+                self.bildir('Step back from the door a little', 2); return
             self.acik_kapilar.remove(k)
         else:
             self.acik_kapilar.add(k)
