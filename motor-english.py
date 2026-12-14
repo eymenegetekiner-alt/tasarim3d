@@ -1,4 +1,4 @@
-# SDL2 penceresi + OpenGL (ctypes ile). Ek olarak yalnızca numpy ve pillow gerekir.
+# SDL2 penceresi + OpenGL
 import ctypes as C, ctypes.util, os, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -18,7 +18,7 @@ def _sdl_yukle():
                 return C.CDLL(a)
             except OSError:
                 pass
-    sys.exit("SDL2 bulunamadı. Şunu çalıştır:  pip install pysdl2-dll")
+    sys.exit('SDL2 not found. Run:  pip install pysdl2-dll')
 
 SDL = None
 def _f(ad, res, *args):
@@ -42,7 +42,7 @@ def pencere_ac(baslik, w, h):
         ("SDL_GetError", C.c_char_p, [])):
         _f(ad, res, *args)
     if SDL.SDL_Init(0x20):
-        sys.exit("SDL başlatılamadı: %s" % SDL.SDL_GetError())
+        sys.exit('Could not start SDL: %s' % SDL.SDL_GetError())
     for attr, v in ((5, 1), (6, 24), (13, 1), (14, 4), (17, 2), (18, 1)):
         SDL.SDL_GL_SetAttribute(attr, v)
     def dene():
@@ -53,7 +53,7 @@ def pencere_ac(baslik, w, h):
         SDL.SDL_GL_SetAttribute(13, 0); SDL.SDL_GL_SetAttribute(14, 0)
         win, ctx = dene()
     if not ctx:
-        sys.exit("OpenGL penceresi açılamadı: %s" % SDL.SDL_GetError())
+        sys.exit('Could not open an OpenGL window: %s' % SDL.SDL_GetError())
     SDL.SDL_GL_SetSwapInterval(1); SDL.SDL_StartTextInput()
     _gl_yukle()
     return win
@@ -82,7 +82,7 @@ def _gl_yukle():
     for ad, (res, *args) in _GL.items():
         adr = SDL.SDL_GL_GetProcAddress(("gl" + ad).encode())
         if not adr:
-            sys.exit("Ekran kartı sürücüsü eski: gl%s yok" % ad)
+            sys.exit('Graphics driver is too old: gl%s is missing' % ad)
         setattr(gl, ad, tip(res, *args)(adr))
 
 def program(vs, fs, nitelikler):
@@ -94,7 +94,7 @@ def program(vs, fs, nitelikler):
         ok = i(); gl.GetShaderiv(s, 0x8B81, C.byref(ok))
         if not ok.value:
             log = C.create_string_buffer(2000); gl.GetShaderInfoLog(s, 2000, None, log)
-            sys.exit("Gölgelendirici hatası: " + log.value.decode())
+            sys.exit('Shader error: ' + log.value.decode())
         gl.AttachShader(pr, s)
     for n, ad in enumerate(nitelikler):
         gl.BindAttribLocation(pr, n, ad.encode())
@@ -156,3 +156,4 @@ def yazi_dokusu(metin, boy, kalin):
         im = Image.new("RGBA", (w, h), (255, 255, 255, 0)); im.putalpha(maske)
         _yazilar[an] = (doku(w, h, im.tobytes()), w, h)
     return _yazilar[an]
+
